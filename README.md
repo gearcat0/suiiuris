@@ -21,6 +21,8 @@ Souspli letter verified on chain.
 | `script/Verify.s.sol` | Checks a live deployment's roles and wiring |
 | `script/GenerateUpgradeTxData.s.sol` | Calldata for a timelocked upgrade, for the Safe |
 | `script/scenario.sh` | End-to-end run against a live deployment |
+| `letters/` | The vote letters of the Sepolia run, rebuilt as Souspli bundles |
+| `talk/` | Source of the slide deck; `python3 talk/gen.py` regenerates `talk/project/` |
 | `yieldnest-vault/` | Reference only; not built |
 
 ## Use

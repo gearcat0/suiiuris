@@ -1,0 +1,71 @@
+{
+ "v": 5,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-12T10:23:40Z"
+ },
+ "lists": "css",
+ "format": {
+  "v": 1,
+  "shared": [
+   "project/deck.css"
+  ]
+ },
+ "title": "Suiiuris: a friendly society on chain",
+ "order": [
+  "cover",
+  "society",
+  "stuck",
+  "payment",
+  "protocol",
+  "collateral",
+  "lifecycle",
+  "truth",
+  "letters",
+  "admission",
+  "treasury",
+  "contracts",
+  "control",
+  "sepolia",
+  "setup",
+  "admit-alice",
+  "admit-others",
+  "covered",
+  "disputed",
+  "veto",
+  "confirm",
+  "outcome",
+  "limits",
+  "close"
+ ],
+ "cover": "cover",
+ "sections": {
+  "idea": {
+   "description": "What a friendly society is and the one kind of trouble this one is for.",
+   "start": "cover"
+  },
+  "protocol": {
+   "description": "Collateral, the life of a request, deciding by letter, admission and the treasury.",
+   "start": "protocol"
+  },
+  "contracts": {
+   "description": "The contracts and who can change them.",
+   "start": "contracts"
+  },
+  "sepolia": {
+   "description": "Every transaction of the Sepolia test run, in order, and where it ended.",
+   "start": "sepolia"
+  }
+ },
+ "faces": {
+  "caprasimo": {
+   "family": "Caprasimo",
+   "href": "https://fonts.googleapis.com/css2?family=Caprasimo&display=swap"
+  },
+  "figtree": {
+   "family": "Figtree",
+   "href": "https://fonts.googleapis.com/css2?family=Figtree:wght@400..700&display=swap"
+  }
+ },
+ "designSystems": []
+}
