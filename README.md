@@ -11,6 +11,9 @@ There is a talk that explains the idea, the protocol, the contracts and each tra
 Sepolia run: [Suiiuris: a friendly society on chain](https://claude.ai/artifact/6FgeL4CRfiq7dZVduvGrJJ).
 Its source is in `talk/`.
 
+Every transaction of that run, with its decoded arguments and the letters it carried, is listed in
+[Suiiuris Sepolia transactions](https://claude.ai/artifact/UXkXnDm4qEKQTPTy5DUhWq).
+
 ## Layout
 
 | Path | |
