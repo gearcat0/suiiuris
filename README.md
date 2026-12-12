@@ -7,6 +7,10 @@ Souspli letter verified on chain.
 
 **Experimental. Unaudited. Testnet only.** The design is in [docs/DESIGN.md](docs/DESIGN.md).
 
+There is a talk that explains the idea, the protocol, the contracts and each transaction of the
+Sepolia run: [Suiiuris: a friendly society on chain](https://claude.ai/artifact/6FgeL4CRfiq7dZVduvGrJJ).
+Its source is in `talk/`.
+
 ## Layout
 
 | Path | |
