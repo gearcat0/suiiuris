@@ -64,6 +64,7 @@ interface ISociety {
         bytes32 receipt; // Souspli envelope hash of the payer's receipt letter
         address[] pledgers;
         uint128[] drawn; // locked from each pledger
+        uint128 stake; // locked from the payer while the request is in their hands
     }
 
     struct Init {
@@ -121,6 +122,6 @@ interface ISociety {
 
     function isActive(address account) external view returns (bool);
     function activeCount() external view returns (uint256);
-    function ruleOnReceipt(uint256 id, bool paid) external;
+    function ruleOnReceipt(uint256 id, bytes32 receipt, bool paid) external;
     function expel(address member) external;
 }

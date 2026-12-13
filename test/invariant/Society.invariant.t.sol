@@ -90,7 +90,7 @@ contract Handler is Test {
         (, address assemblyAddr,,,,,,) = society.config();
         id = _id(id);
         vm.prank(assemblyAddr);
-        try society.ruleOnReceipt(id, paid) {} catch {}
+        try society.ruleOnReceipt(id, society.getRequest(id).receipt, paid) {} catch {}
     }
 
     function repay(uint256 a, uint256 id) external {
@@ -196,6 +196,7 @@ contract SocietyInvariantTest is Base {
                 || r.state == ISociety.RequestState.Receipted || r.state == ISociety.RequestState.Confirmed;
             if (!live) continue;
             locked[_ix(r.requester)] += r.ownLocked;
+            if (r.stake != 0) locked[_ix(r.payer)] += r.stake; // the payer's stake while the request is theirs
             for (uint256 j; j < r.pledgers.length; ++j) {
                 locked[_ix(r.pledgers[j])] += r.drawn[j];
                 drawn[_ix(r.pledgers[j])][_ix(r.requester)] += r.drawn[j];

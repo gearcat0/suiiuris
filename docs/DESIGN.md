@@ -25,7 +25,7 @@ Decisions live in their own contract because one contract holding everything wou
 | Who | Power | How |
 |---|---|---|
 | Admin Safe | Upgrades, parameters, Aave configuration, verifier, reserve spending | Proposes and executes on the timelock; nothing takes effect before the delay |
-| Admin Safe | Pause | Directly. Pausing stops new joins, requests and payer actions; repaying, collecting and leaving stay open. Unpausing goes through the timelock |
+| Admin Safe | Pause | Directly. Pausing stops new joins, new requests, and taking or assigning a request. Filing a receipt, repaying, collecting and leaving stay open, since the pay window keeps running. Unpausing goes through the timelock |
 | Committee (n addresses, threshold k) | Rules on disputed payments, admissions, expulsions | k letters "for" pass a decision; it executes after the veto window |
 | Members | Veto | Letters "veto" from 20% of active members (never fewer than 2) block a committee decision |
 | Members | Veto admin actions | The same veto on a timelock operation id cancels it (the assembly holds the timelock's canceller role) |
@@ -54,14 +54,14 @@ others, and the first to ask gets it (`test_pledge_overlappingPledgesAreFirstCom
 |---|---|---|
 | 1 | `request(amount, pledgers, letter)` | Collateral locked. `letter` is the hash of the Souspli letter with the payee and payment details. **Open** |
 | 2 | `claim(id)` | Any eligible member volunteers within the claim window (10 min). **Taken** |
-| 2′ | `assign(id)` | After the window anyone may have a member picked pseudo-randomly; members marked away are skipped |
-| 2″ | `release(id)` | A payer who lets the pay window (30 min) lapse loses the no-show penalty; the request reopens |
+| 2′ | `assign(id)` | After the window anyone may have the next member in turn picked; members marked away are skipped |
+| 2″ | `release(id)` | A payer who lets the pay window (30 min) lapse loses the no-show penalty; the request reopens. An open request left for 30 days can be cancelled by anyone |
 | 3 | `submitReceipt(id, receipt)` | The payer says the payment is made; `receipt` is the hash of their receipt letter. **Receipted** |
 | 4 | `acknowledge(id)` | The requester agrees. **Confirmed** — no committee needed |
-| 4′ | Assembly decision | In a dispute the committee confirms or rejects by letter, subject to veto. A rejected payer loses the false-claim penalty |
+| 4′ | Assembly decision | In a dispute the committee confirms or rejects by letter, subject to veto. The decision names the receipt it rules on. A rejected payer loses the false-claim penalty |
 | 5 | — | On confirmation the payer is credited `amount`. The requester owes `amount + fee` within 14 days |
 | 6 | `repay(id)` | Locks released, payer credited the reward. **Repaid** |
-| 6′ | `seize(id)` | Past due: the locked collateral is taken, the requester's own first, then pledgers'. The requester is suspended. **Seized** |
+| 6′ | `seize(id)` | Past due: the locked collateral is taken, the requester's own first, then pledgers'. The requester is suspended. The payer's reward waits until she settles. **Seized** |
 | 7 | `repay(id)` on a seized request | The requester pays the fee and what the pledgers lost; pledgers are credited; she is restored. **Settled** |
 
 Money owed to anyone (payment made, reward, returned collateral) is a credit withdrawn with
@@ -69,8 +69,10 @@ Money owed to anyone (payment made, reward, returned collateral) is a credit wit
 
 **Fee and reward.** Fee 2%, reward 2% (configurable; reward ≤ fee). The lock covers the principal,
 so a member can ask for the whole 500. The fee is unsecured, so the payer's reward is paid when the
-fee arrives. After a default it is paid from the reserve as far as the reserve goes, and the rest
-when the requester settles.
+fee arrives. After a default it is paid only when the requester settles. The fee is rounded up.
+
+**The payer's stake.** Taking a request locks the larger of the two penalties from the payer's
+collateral until the request is confirmed or reopened, so a penalty always has something to take.
 
 **Accounting identity**, checked by invariant tests after random sequences of every action:
 
@@ -167,7 +169,14 @@ deposits checked by balance difference.
 - **A very small society is ruled by very few.** "More than half" of one member is one member: the
   first member admitted can admit others alone. This is how the founders bootstrap; it stops
   mattering once there are several members.
-- **Assignment is biasable.** The pick uses `prevrandao`, which a block proposer can influence.
+- **Assignment is in turn, not random.** A cursor walks the member list, so nobody can choose who
+  is picked, but the order is predictable.
+- **Aave can hold money up.** If the pool will not pay out, `collect` pays what is idle and the
+  rest stays owed until it does.
+- **Windows are read when used.** A change to the claim or pay window applies to requests already
+  open. The timelock can set them only between 5 minutes and 30 days; the exit notice is at most
+  90 days.
+- Nobody is paid to call `assign`, `seize`, `release` or `rebalance`.
 - **The exchange rate is a claim.** The requester states the THB amount in her letter and the USDT
   amount on chain; the payer checks them before volunteering.
 - **Pledging is trust.** A requester colluding with a payer can acknowledge a payment that never
@@ -175,4 +184,5 @@ deposits checked by balance difference.
 - **Committee admission is trusted.** Until an on-chain passport verifier exists, the committee
   (checked by member veto) vouches for nationality, age and the nullifier.
 - **Stale pledges.** Pledges made by a member who leaves are inert, but revive if the same address rejoins.
-- **Unaudited.** Sepolia only.
+- **Not independently audited.** A self-review in December 2026 found and fixed the defects listed
+  in [the review report](https://claude.ai/artifact/8JberDCFy4hg6Ym5R4byNp). Sepolia only.

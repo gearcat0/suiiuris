@@ -28,6 +28,11 @@ contract AssemblyTest is Base {
         society.submitReceipt(id, keccak256("receipt"));
     }
 
+    /// @dev A ruling names the request and the receipt it is about.
+    function _ruling(uint256 req) internal view returns (bytes memory) {
+        return abi.encode(req, society.getRequest(req).receipt);
+    }
+
     function _state(bytes32 id) internal view returns (Assembly.State) {
         return assembly_.decision(id).state;
     }
@@ -36,7 +41,7 @@ contract AssemblyTest is Base {
 
     function test_committeeConfirmsDisputedPayment() public {
         uint256 req = _disputed();
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(req));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(req));
 
         _voice(id, bob, FOR);
         assertEq(uint8(_state(id)), uint8(Assembly.State.Open)); // one of two
@@ -54,7 +59,7 @@ contract AssemblyTest is Base {
 
     function test_committeeRejectsFalseReceipt_payerPenalised() public {
         uint256 req = _disputed();
-        _committeeDecides(Assembly.Kind.RejectPayment, abi.encode(req));
+        _committeeDecides(Assembly.Kind.RejectPayment, _ruling(req));
         assertEq(uint8(society.getRequest(req).state), uint8(ISociety.RequestState.Open));
         assertEq(society.member(bob).collateral, DEPOSIT - 25e6);
         assertEq(society.creditOf(bob), 0);
@@ -63,7 +68,7 @@ contract AssemblyTest is Base {
 
     function test_membersVetoBlocksCommittee() public {
         uint256 req = _disputed();
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(req));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(req));
         _voice(id, bob, FOR);
         _voice(id, carol, FOR);
         assertEq(assembly_.vetoThreshold(), 2);
@@ -80,7 +85,7 @@ contract AssemblyTest is Base {
     }
 
     function test_vetoBeforeCommitteePassesAlsoBlocks() public {
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(_disputed()));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(_disputed()));
         _voice(id, dave, VETO);
         _voice(id, erin, VETO);
         _voice(id, bob, FOR);
@@ -90,7 +95,7 @@ contract AssemblyTest is Base {
 
     function test_majorityOfMembersOverridesVeto() public {
         uint256 req = _disputed();
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(req));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(req));
         _voice(id, bob, FOR);
         _voice(id, carol, FOR);
         _voice(id, dave, VETO);
@@ -106,7 +111,7 @@ contract AssemblyTest is Base {
     function test_membersDecideWithoutTheCommittee() public {
         // dave and erin are not on the committee; with alice they are a majority.
         uint256 req = _disputed();
-        bytes32 id = _propose(Assembly.Kind.RejectPayment, abi.encode(req));
+        bytes32 id = _propose(Assembly.Kind.RejectPayment, _ruling(req));
         _voice(id, dave, FOR);
         _voice(id, erin, FOR);
         assertEq(uint8(_state(id)), uint8(Assembly.State.Open));
@@ -116,10 +121,10 @@ contract AssemblyTest is Base {
 
     function test_vetoedQuestionCanBePutAgain() public {
         uint256 req = _disputed();
-        bytes32 first = _propose(Assembly.Kind.ConfirmPayment, abi.encode(req));
+        bytes32 first = _propose(Assembly.Kind.ConfirmPayment, _ruling(req));
         _voice(first, dave, VETO);
         _voice(first, erin, VETO);
-        bytes32 second = _committeeDecides(Assembly.Kind.ConfirmPayment, abi.encode(req));
+        bytes32 second = _committeeDecides(Assembly.Kind.ConfirmPayment, _ruling(req));
         assertTrue(first != second);
         assertEq(uint8(society.getRequest(req).state), uint8(ISociety.RequestState.Confirmed));
     }
@@ -127,15 +132,15 @@ contract AssemblyTest is Base {
     // ── letters ──────────────────────────────────────────────────────────────
 
     function test_letter_oneVoicePerDecision() public {
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(_disputed()));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(_disputed()));
         _voice(id, bob, FOR);
         _voiceReverts(abi.encodeWithSelector(Assembly.AlreadyVoiced.selector, bob), id, bob, FOR);
         _voiceReverts(abi.encodeWithSelector(Assembly.AlreadyVoiced.selector, bob), id, bob, VETO);
     }
 
     function test_letter_forAnotherDecisionIsRefused() public {
-        bytes32 a = _propose(Assembly.Kind.ConfirmPayment, abi.encode(_disputed()));
-        bytes32 b = _propose(Assembly.Kind.RejectPayment, abi.encode(uint256(1)));
+        bytes32 a = _propose(Assembly.Kind.ConfirmPayment, _ruling(_disputed()));
+        bytes32 b = _propose(Assembly.Kind.RejectPayment, _ruling(1));
         Assembly.Letter[] memory letters = new Assembly.Letter[](1);
         letters[0] = _letter(bob, a, FOR);
         vm.expectRevert(Assembly.WrongLetter.selector);
@@ -143,7 +148,7 @@ contract AssemblyTest is Base {
     }
 
     function test_letter_stanceCannotBeRelabelled() public {
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(_disputed()));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(_disputed()));
         Assembly.Letter[] memory letters = new Assembly.Letter[](1);
         letters[0] = _letter(dave, id, VETO);
         letters[0].stance = FOR; // the relayer lies about what the letter says
@@ -152,14 +157,14 @@ contract AssemblyTest is Base {
     }
 
     function test_letter_fromOutsiderIsRefused() public {
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(_disputed()));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(_disputed()));
         address mallory = _actor("mallory");
         _voiceReverts(abi.encodeWithSelector(Assembly.NotEntitled.selector, mallory), id, mallory, FOR);
         _voiceReverts(abi.encodeWithSelector(Assembly.NotEntitled.selector, mallory), id, mallory, VETO);
     }
 
     function test_letter_signedBySomeoneElseIsRefused() public {
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(_disputed()));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(_disputed()));
         Assembly.Letter[] memory letters = new Assembly.Letter[](1);
         letters[0] = _letterSignedBy(keyOf[dave], bob, id, FOR);
         vm.expectRevert(SouspliLetter.BadSignature.selector);
@@ -167,7 +172,7 @@ contract AssemblyTest is Base {
     }
 
     function test_letter_unknownProgramIsRefused() public {
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(_disputed()));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(_disputed()));
         Assembly.Letter[] memory letters = new Assembly.Letter[](1);
         letters[0] = _letter(bob, id, FOR);
         letters[0].prog = keccak256("some other program");
@@ -177,7 +182,7 @@ contract AssemblyTest is Base {
 
     function test_letter_manyInOneRelay() public {
         uint256 req = _disputed();
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(req));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(req));
         Assembly.Letter[] memory letters = new Assembly.Letter[](3);
         letters[0] = _letter(carol, id, FOR);
         letters[1] = _letter(dave, id, FOR);
@@ -199,7 +204,7 @@ contract AssemblyTest is Base {
         vm.stopPrank();
         assertTrue(society.isActive(address(wallet)));
 
-        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, abi.encode(_disputed()));
+        bytes32 id = _propose(Assembly.Kind.ConfirmPayment, _ruling(_disputed()));
         Assembly.Letter[] memory letters = new Assembly.Letter[](1);
         letters[0] = _letterSignedBy(key, address(wallet), id, VETO);
         assembly_.submitLetters(id, letters);

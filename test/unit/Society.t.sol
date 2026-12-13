@@ -7,6 +7,17 @@ import {CommitteeAttestedVerifier} from "../../src/verifiers/CommitteeAttestedVe
 import {Assembly} from "../../src/Assembly.sol";
 
 contract SocietyTest is Base {
+    /// @dev What `account` could request now: free collateral plus what each pledger still offers.
+    function _capacity(address account, address[] memory pledgers) internal view returns (uint256 total) {
+        total = society.freeCollateral(account);
+        for (uint256 i; i < pledgers.length; ++i) {
+            (uint256 cap, uint256 drawn) = society.pledge(pledgers[i], account);
+            uint256 free = society.freeCollateral(pledgers[i]);
+            uint256 left = cap > drawn ? cap - drawn : 0;
+            total += left < free ? left : free;
+        }
+    }
+
     function setUp() public override {
         super.setUp();
         _joinAll();
@@ -100,7 +111,7 @@ contract SocietyTest is Base {
     function test_pledge_charlieCanRequest750WithDavids250() public {
         vm.prank(dave);
         society.setPledge(carol, 250e6);
-        assertEq(society.capacity(carol, _list(dave)), 750e6);
+        assertEq(_capacity(carol, _list(dave)), 750e6);
 
         vm.prank(carol);
         vm.expectRevert(ISociety.Insufficient.selector);
@@ -128,7 +139,7 @@ contract SocietyTest is Base {
         assertEq(society.freeCollateral(dave), 100e6);
 
         // Bob was promised 500 but only 100 is left.
-        assertEq(society.capacity(bob, _list(dave)), 600e6);
+        assertEq(_capacity(bob, _list(dave)), 600e6);
         vm.prank(bob);
         vm.expectRevert(ISociety.Insufficient.selector);
         society.request(601e6, _list(dave), bytes32(0));
@@ -136,7 +147,7 @@ contract SocietyTest is Base {
         society.request(600e6, _list(dave), bytes32(0));
 
         // Nothing is left for Charlie, and David himself has nothing free either.
-        assertEq(society.capacity(carol, _list(dave)), 500e6);
+        assertEq(_capacity(carol, _list(dave)), 500e6);
         vm.prank(dave);
         vm.expectRevert(ISociety.Insufficient.selector);
         society.request(1, _none(), bytes32(0));
@@ -357,7 +368,7 @@ contract SocietyTest is Base {
         assertEq(society.member(dave).collateral, DEPOSIT);
     }
 
-    function test_seize_paysRewardFromReserveWhenThereIsOne() public {
+    function test_seize_paysNoRewardUntilTheRequesterSettles() public {
         // A no-show penalty puts 5 in the reserve.
         vm.prank(erin);
         uint256 first = society.request(10e6, _none(), bytes32(0));
@@ -370,9 +381,14 @@ contract SocietyTest is Base {
         uint256 id = _confirmed(alice, 500e6, _none(), bob);
         skip(14 days + 1);
         society.seize(id);
-        assertEq(society.creditOf(bob), 500e6 + 5e6); // 5 of the 10 reward now
-        assertEq(society.getRequest(id).reward, 5e6); // the rest when alice settles
-        assertEq(society.reserve(), 0);
+        assertEq(society.creditOf(bob), 500e6); // what he paid, and no more
+        assertEq(society.getRequest(id).reward, 10e6); // owed when alice settles
+        assertEq(society.reserve(), 5e6);
+
+        _fund(alice, 10e6);
+        vm.prank(alice);
+        society.repay(id); // the fee
+        assertEq(society.creditOf(bob), 510e6);
     }
 
     function test_lateRepaymentBeforeSeizureIsAccepted() public {
@@ -475,7 +491,7 @@ contract SocietyTest is Base {
 
     function test_rulingsAreAssemblyOnly() public {
         vm.expectRevert(ISociety.NotAllowed.selector);
-        society.ruleOnReceipt(1, true);
+        society.ruleOnReceipt(1, bytes32(0), true);
         vm.expectRevert(ISociety.NotAllowed.selector);
         society.expel(alice);
     }

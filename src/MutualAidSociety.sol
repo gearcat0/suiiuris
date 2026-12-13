@@ -51,6 +51,7 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
         mapping(address => mapping(address => uint128)) pledgeDrawn; // pledger => beneficiary => locked now
         mapping(uint256 => Request) requests;
         mapping(address => uint128) credit; // USDT owed to an account, collected on demand
+        uint256 assignCursor; // where the next assignment starts looking
     }
 
     // keccak256(abi.encode(uint256(keccak256("suiiuris.storage.Society")) - 1)) & ~bytes32(uint256(0xff))
@@ -242,7 +243,8 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
         SocietyStorage storage $ = _s();
         Request storage r = $.requests[id];
         if (r.state != RequestState.Open) revert WrongState();
-        if (msg.sender != r.requester) revert NotAllowed();
+        // Left open for a month, anyone may clear it and free the pledged collateral.
+        if (msg.sender != r.requester && block.timestamp <= r.openedAt + 30 days) revert NotAllowed();
         r.state = RequestState.Cancelled;
         _unlock($, r);
         $.members[r.requester].duties -= 1;
@@ -259,7 +261,7 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
     }
 
     /// @notice If nobody volunteered within the claim window, pick a member to pay.
-    /// @dev    The pick uses prevrandao, which a block proposer can bias. Acceptable here.
+    /// @dev    Members are taken in turn from a cursor, so the caller cannot choose who is picked.
     function assign(uint256 id) external whenNotPaused {
         SocietyStorage storage $ = _s();
         Request storage r = $.requests[id];
@@ -267,10 +269,12 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
         if (block.timestamp < r.openedAt + $.params.claimWindow) revert TooEarly();
 
         uint256 n = $.memberList.length;
-        uint256 start = uint256(keccak256(abi.encode(block.prevrandao, id, r.openedAt))) % n;
+        uint256 start = $.assignCursor;
         for (uint256 i; i < n; ++i) {
-            address candidate = $.memberList[(start + i) % n];
+            uint256 at = (start + i) % n;
+            address candidate = $.memberList[at];
             if (_eligible($, r, candidate, true)) {
+                $.assignCursor = at + 1;
                 _take($, r, id, candidate, true);
                 return;
             }
@@ -285,14 +289,14 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
         if (r.state != RequestState.Taken) revert WrongState();
         if (block.timestamp <= r.takenAt + $.params.payWindow) revert TooEarly();
         address payer = r.payer;
-        _penalise($, payer, $.params.noShowPenalty);
-        _reopen($, r);
+        _reopen($, r, $.params.noShowPenalty);
         emit Released(id, payer);
     }
 
     /// @notice The payer states that the payment was made.
     /// @param receipt envelope hash of the Souspli letter carrying the proof of payment
-    function submitReceipt(uint256 id, bytes32 receipt) external whenNotPaused {
+    /// @dev   Open during a pause: the pay window keeps running, and so does `release`.
+    function submitReceipt(uint256 id, bytes32 receipt) external {
         Request storage r = _s().requests[id];
         if (r.state != RequestState.Taken) revert WrongState();
         if (msg.sender != r.payer) revert NotAllowed();
@@ -311,16 +315,16 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
     }
 
     /// @inheritdoc ISociety
-    function ruleOnReceipt(uint256 id, bool paid) external onlyAssembly {
+    function ruleOnReceipt(uint256 id, bytes32 receipt, bool paid) external onlyAssembly {
         SocietyStorage storage $ = _s();
         Request storage r = $.requests[id];
-        if (r.state != RequestState.Receipted) revert WrongState();
+        // The ruling names the receipt it is about: a later payer's receipt needs its own.
+        if (r.state != RequestState.Receipted || r.receipt != receipt) revert WrongState();
         if (paid) {
             _confirm($, r, id);
         } else {
             address payer = r.payer;
-            _penalise($, payer, $.params.falseClaimPenalty);
-            _reopen($, r);
+            _reopen($, r, $.params.falseClaimPenalty);
             emit Rejected(id, payer);
         }
     }
@@ -386,10 +390,7 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
             m.status = Status.Suspended;
             $.activeCount -= 1;
         }
-        r.state = RequestState.Seized;
-
-        // The payer's reward was to come out of the fee. Pay what the reserve can bear now.
-        _payReward($, r, _min(r.reward, uint128(reserve())));
+        r.state = RequestState.Seized; // the payer's reward comes out of the fee, when the requester settles
         emit Seized(id, r.ownLocked, r.amount - r.ownLocked);
     }
 
@@ -398,11 +399,11 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
     /// @notice Withdraw USDT the society owes you: payments made, rewards, returned collateral.
     function collect() external nonReentrant {
         SocietyStorage storage $ = _s();
-        uint128 amount = $.credit[msg.sender];
+        // If Aave will not pay out, what is idle is paid and the rest stays owed.
+        uint128 amount = uint128(_ensureIdle($, $.credit[msg.sender]));
         if (amount == 0) revert BadAmount();
-        $.credit[msg.sender] = 0;
+        $.credit[msg.sender] -= amount;
         $.totalCredit -= amount;
-        _ensureIdle($, amount);
         $.usdt.safeTransfer(msg.sender, amount);
         emit Collected(msg.sender, amount);
     }
@@ -462,8 +463,7 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
     /// @notice Spend from the reserve (fees, penalties, yield). Never touches collateral or credit.
     function sweepReserve(address to, uint256 amount) external onlyRole(DEFAULT_ADMIN_ROLE) nonReentrant {
         SocietyStorage storage $ = _s();
-        if (amount > reserve() || to == address(0)) revert BadAmount();
-        _ensureIdle($, amount);
+        if (amount > reserve() || to == address(0) || _ensureIdle($, amount) != amount) revert BadAmount();
         $.usdt.safeTransfer(to, amount);
         emit ReserveSwept(to, amount);
     }
@@ -513,25 +513,6 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
     function pledge(address pledger, address beneficiary) external view returns (uint256 cap, uint256 drawn) {
         SocietyStorage storage $ = _s();
         return ($.pledgeCap[pledger][beneficiary], $.pledgeDrawn[pledger][beneficiary]);
-    }
-
-    /// @notice What `account` could request right now, drawing on the given pledgers.
-    function capacity(address account, address[] calldata pledgers) external view returns (uint256 total) {
-        SocietyStorage storage $ = _s();
-        Member storage m = $.members[account];
-        if (m.status != Status.Active || m.exitNoticeAt != 0) return 0;
-        total = m.collateral - m.locked;
-        for (uint256 i; i < pledgers.length; ++i) {
-            address p = pledgers[i];
-            Member storage pm = $.members[p];
-            if (pm.status != Status.Active || p == account) continue;
-            for (uint256 j; j < i; ++j) {
-                if (pledgers[j] == p) revert BadParams();
-            }
-            uint128 cap = $.pledgeCap[p][account];
-            uint128 used = $.pledgeDrawn[p][account];
-            total += _min(cap > used ? cap - used : 0, pm.collateral - pm.locked);
-        }
     }
 
     function creditOf(address account) external view returns (uint256) {
@@ -599,20 +580,33 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
         if (m.status != Status.Active || m.exitNoticeAt != 0) return false;
         if (who == r.requester || who == r.lastPayer) return false;
         if (assigning && m.away) return false;
-        // A payer must have something to lose if the receipt turns out false.
-        return m.collateral - m.locked >= $.params.falseClaimPenalty;
+        // A payer must have something to lose, and it is locked while the request is theirs.
+        return m.collateral - m.locked >= _stake($);
     }
 
     function _take(SocietyStorage storage $, Request storage r, uint256 id, address payer, bool assigned) private {
         r.state = RequestState.Taken;
         r.payer = payer;
         r.takenAt = uint48(block.timestamp);
+        r.stake = _stake($);
+        $.members[payer].locked += r.stake;
         $.members[payer].duties += 1;
         emit Taken(id, payer, assigned);
     }
 
-    function _reopen(SocietyStorage storage $, Request storage r) private {
+    function _stake(SocietyStorage storage $) private view returns (uint128) {
+        return $.params.noShowPenalty > $.params.falseClaimPenalty ? $.params.noShowPenalty : $.params.falseClaimPenalty;
+    }
+
+    function _freeStake(SocietyStorage storage $, Request storage r) private {
+        $.members[r.payer].locked -= r.stake;
+        r.stake = 0;
         $.members[r.payer].duties -= 1;
+    }
+
+    function _reopen(SocietyStorage storage $, Request storage r, uint128 penalty) private {
+        _freeStake($, r);
+        _penalise($, r.payer, penalty);
         r.lastPayer = r.payer;
         r.payer = address(0);
         r.receipt = bytes32(0);
@@ -623,10 +617,10 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
     function _confirm(SocietyStorage storage $, Request storage r, uint256 id) private {
         r.state = RequestState.Confirmed;
         r.dueAt = uint48(block.timestamp + $.params.repayPeriod);
-        r.fee = uint128(uint256(r.amount) * $.params.feeBps / BPS);
+        r.fee = uint128((uint256(r.amount) * $.params.feeBps + BPS - 1) / BPS); // rounded up
         r.reward = uint128(uint256(r.amount) * $.params.rewardBps / BPS);
         $.receivable += r.amount;
-        $.members[r.payer].duties -= 1;
+        _freeStake($, r);
         _credit($, r.payer, r.amount);
         emit Confirmed(id, r.payer, r.dueAt);
     }
@@ -666,9 +660,15 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
         if ($.usdt.balanceOf(address(this)) - before != amount) revert BadAmount();
     }
 
-    function _ensureIdle(SocietyStorage storage $, uint256 amount) private {
+    /// @dev Bring `amount` out of Aave if it is not idle. Returns what can be paid now.
+    function _ensureIdle(SocietyStorage storage $, uint256 amount) private returns (uint256) {
         uint256 idle = $.usdt.balanceOf(address(this));
-        if (idle < amount) $.aavePool.withdraw(address($.usdt), amount - idle, address(this));
+        if (idle >= amount) return amount;
+        if (address($.aavePool) != address(0)) {
+            try $.aavePool.withdraw(address($.usdt), amount - idle, address(this)) {} catch {}
+            idle = $.usdt.balanceOf(address(this));
+        }
+        return idle < amount ? idle : amount;
     }
 
     function _setParams(Params calldata p) private {
@@ -676,6 +676,11 @@ contract MutualAidSociety is ISociety, AccessControlUpgradeable, PausableUpgrade
         if (p.feeBps > 2_000 || p.rewardBps > p.feeBps) revert BadParams();
         if (p.idleTargetBps > BPS || p.idleBandBps > BPS) revert BadParams();
         if (p.noShowPenalty > p.depositAmount || p.falseClaimPenalty > p.depositAmount) revert BadParams();
+        // A member must be able to leave, and a window must be long enough to act in.
+        if (p.exitNotice > 90 days || p.repayPeriod > 365 days) revert BadParams();
+        if (p.claimWindow < 5 minutes || p.claimWindow > 30 days || p.payWindow < 5 minutes || p.payWindow > 30 days) {
+            revert BadParams();
+        }
         _s().params = p;
         emit ParamsSet(p);
     }

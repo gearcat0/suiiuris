@@ -52,7 +52,11 @@ contract AaveSepoliaForkTest is Test {
     function setUp() public {
         string memory rpc = vm.envOr("SEPOLIA_RPC_URL", string(""));
         if (bytes(rpc).length == 0) return;
-        vm.createSelectFork(rpc);
+        // Set FORK_BLOCK to pin the run to one block, so that it can be repeated. That needs a node
+        // which keeps old state; the public ones serve only the last few hundred blocks.
+        uint256 pin = vm.envOr("FORK_BLOCK", uint256(0));
+        if (pin == 0) vm.createSelectFork(rpc);
+        else vm.createSelectFork(rpc, pin);
         forked = true;
 
         ISociety.Init memory init = ISociety.Init({

@@ -20,8 +20,8 @@ import {SouspliLetter} from "./lib/SouspliLetter.sol";
 ///         decision at once, vetoed or not.
 contract Assembly is AccessControlUpgradeable {
     enum Kind {
-        ConfirmPayment, // payload: abi.encode(uint256 requestId)
-        RejectPayment, // payload: abi.encode(uint256 requestId)
+        ConfirmPayment, // payload: abi.encode(uint256 requestId, bytes32 receipt)
+        RejectPayment, // payload: abi.encode(uint256 requestId, bytes32 receipt)
         Admit, // payload: abi.encode(address member, bytes32 nullifier, bytes32 passportProofLetter)
         Expel, // payload: abi.encode(address member)
         SetCommittee, // payload: abi.encode(address[] committee, uint32 threshold); members only
@@ -48,6 +48,7 @@ contract Assembly is AccessControlUpgradeable {
         uint32 committeeFor;
         uint32 membersFor;
         uint32 vetoes;
+        uint48 deadline; // letters and execution stop here
         bytes payload;
     }
 
@@ -89,6 +90,9 @@ contract Assembly is AccessControlUpgradeable {
     // keccak256(abi.encode(uint256(keccak256("suiiuris.storage.Assembly")) - 1)) & ~bytes32(uint256(0xff))
     bytes32 private constant STORAGE_SLOT = 0xa62bb15eaaced969ff4694cfca8e9ed8c9b553f203c1160ff3017ec6e2368e00;
 
+    /// @notice How long a decision stays open to letters and to execution.
+    uint48 public constant DECISION_LIFE = 30 days;
+
     event Proposed(bytes32 indexed id, Kind kind, bytes payload, address indexed by);
     event LetterCounted(bytes32 indexed id, address indexed author, Stance stance, bytes32 letter);
     event Passed(bytes32 indexed id, uint256 executableAt);
@@ -106,6 +110,7 @@ contract Assembly is AccessControlUpgradeable {
     error UnknownProgram();
     error TooEarly();
     error BadParams();
+    error Expired();
 
     function _s() private pure returns (AssemblyStorage storage $) {
         assembly {
@@ -144,6 +149,7 @@ contract Assembly is AccessControlUpgradeable {
         if (d.state != State.None) revert WrongState();
         d.kind = kind;
         d.state = State.Open;
+        d.deadline = uint48(block.timestamp) + DECISION_LIFE;
         d.payload = payload;
         emit Proposed(id, kind, payload, msg.sender);
     }
@@ -153,6 +159,7 @@ contract Assembly is AccessControlUpgradeable {
         AssemblyStorage storage $ = _s();
         Decision storage d = $.decisions[id];
         if (d.state == State.None || d.state == State.Executed) revert WrongState();
+        if (block.timestamp > d.deadline) revert Expired();
 
         for (uint256 i; i < letters.length; ++i) {
             Letter calldata l = letters[i];
@@ -185,6 +192,7 @@ contract Assembly is AccessControlUpgradeable {
         AssemblyStorage storage $ = _s();
         Decision storage d = $.decisions[id];
         if (d.state != State.Passed) revert WrongState();
+        if (block.timestamp > d.deadline) revert Expired();
         if (block.timestamp < d.passedAt + $.vetoWindow) revert TooEarly();
         _execute($, d, id);
     }
@@ -220,9 +228,11 @@ contract Assembly is AccessControlUpgradeable {
         d.state = State.Executed;
         Kind kind = d.kind;
         if (kind == Kind.ConfirmPayment) {
-            $.society.ruleOnReceipt(abi.decode(d.payload, (uint256)), true);
+            (uint256 req, bytes32 receipt) = abi.decode(d.payload, (uint256, bytes32));
+            $.society.ruleOnReceipt(req, receipt, true);
         } else if (kind == Kind.RejectPayment) {
-            $.society.ruleOnReceipt(abi.decode(d.payload, (uint256)), false);
+            (uint256 req, bytes32 receipt) = abi.decode(d.payload, (uint256, bytes32));
+            $.society.ruleOnReceipt(req, receipt, false);
         } else if (kind == Kind.Admit) {
             (address who, bytes32 nullifier, bytes32 proofLetter) = abi.decode(d.payload, (address, bytes32, bytes32));
             $.admissions.approve(who, nullifier, proofLetter);
@@ -324,7 +334,9 @@ contract Assembly is AccessControlUpgradeable {
     }
 
     function _setVetoRules(uint32 vetoWindow_, uint16 vetoBps_, uint16 vetoMin_) private {
-        if (vetoBps_ > 10_000 || vetoMin_ == 0) revert BadParams();
+        // A veto must stay possible and must have time to arrive.
+        if (vetoWindow_ < 5 minutes || vetoWindow_ > 30 days) revert BadParams();
+        if (vetoBps_ == 0 || vetoBps_ > 5_000 || vetoMin_ == 0 || vetoMin_ > 10) revert BadParams();
         AssemblyStorage storage $ = _s();
         $.vetoWindow = vetoWindow_;
         $.vetoBps = vetoBps_;
