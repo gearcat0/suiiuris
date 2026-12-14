@@ -162,7 +162,7 @@ deposits checked by balance difference.
 | False-claim penalty | 25 USDT | | Exit notice | 7 days |
 | Idle target / band | 50% / 5% | | Veto window | 1 day (10 min on Sepolia) |
 | Committee threshold | 2 of 3 | | Veto threshold | 20% of members, min 2 |
-| Timelock delay | 1 day | | Max members | 200 |
+| Timelock delay | 1 day (1 hour on Sepolia) | | Max members | 200 |
 
 ## Known limits
 

@@ -1,7 +1,7 @@
 {
   "chainId": 11155111,
   "timelock": "0xF3Df2B04756df0a47e38dee851F95A3a252Ed400",
-  "note": "Scheduled 13 December 2026. Execute from the admin Safe: timelock.execute(target, 0, data, predecessor, salt).",
+  "note": "Scheduled 13 December 2026, executed 14 December 2026 from the admin Safe.",
   "operations": [
     {
       "what": "MutualAidSociety upgrade",
@@ -12,7 +12,8 @@
       "operationId": "0xe72f986b8093dd5daf8fd11eaa195f62d9fec8bad41b8e23ead81328bd744f9e",
       "scheduleTx": "0x9222434fda2735361dc94e131a86c196a4fff3cfba7acb027bb801f1d52c7f1b",
       "readyAt": 1797237060,
-      "newImplementation": "0x454BBD3513fadA73749a9f2B1017F8C7dF403DBe"
+      "newImplementation": "0x454BBD3513fadA73749a9f2B1017F8C7dF403DBe",
+      "executeTx": "0xd2796cc422b6214c0a148ddf7193bfc67be1c6ee721bdd9b04a1ccde3c352f20"
     },
     {
       "what": "Assembly upgrade",
@@ -23,7 +24,8 @@
       "operationId": "0xac9295ada1c73c7b04e08533728358f957a9699bb9baea57a7b93f151deb8d31",
       "scheduleTx": "0x0ee44e340e4e9fec80970d190aa40682c21771ead28adaf4cd5d03915de3f5c0",
       "readyAt": 1797237072,
-      "newImplementation": "0xdfe3FB7A7160AD5799B1D708641f67D9c055C876"
+      "newImplementation": "0xdfe3FB7A7160AD5799B1D708641f67D9c055C876",
+      "executeTx": "0x641e55b849b07554183907bddf595035d4a2d97bd0a019043167665a36b44f4c"
     },
     {
       "what": "Timelock delay to 3600 s",
@@ -33,7 +35,8 @@
       "salt": "0x0000000000000000000000000000000000000000000000000000000000000000",
       "operationId": "0x7cf748c744badbe7db9444a3d36e67b5a032391b8d733219f422c1fddc107e49",
       "scheduleTx": "0x3c6a1e36d80f8979344303ec885594c3743d0245997966fc999278fe3b377c30",
-      "readyAt": 1797237084
+      "readyAt": 1797237084,
+      "executeTx": "0xf13b05a98b718bd37aec8ed5b86f6eec3e51f9c7c331846addb69e892bf0d25b"
     }
   ]
 }

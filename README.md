@@ -49,11 +49,11 @@ Deploy (the key only signs as owner of the Safe; see the header of `script/Deplo
 |---|---|
 | Society (proxy) | [`0xf1D2145dE3Bb4C6F697792C0Dfe4459bf3a73483`](https://sepolia.etherscan.io/address/0xf1D2145dE3Bb4C6F697792C0Dfe4459bf3a73483) |
 | Assembly (proxy) | [`0x1CA924C121aCDb3cfF60bc54E45c1B2823e4D4C5`](https://sepolia.etherscan.io/address/0x1CA924C121aCDb3cfF60bc54E45c1B2823e4D4C5) |
-| Timelock (1 day) | [`0xF3Df2B04756df0a47e38dee851F95A3a252Ed400`](https://sepolia.etherscan.io/address/0xF3Df2B04756df0a47e38dee851F95A3a252Ed400) |
+| Timelock (1 hour) | [`0xF3Df2B04756df0a47e38dee851F95A3a252Ed400`](https://sepolia.etherscan.io/address/0xF3Df2B04756df0a47e38dee851F95A3a252Ed400) |
 | Admin Safe | [`0x39f17200AdbDE6A6E6b5c2dD67046ee8E4E130f4`](https://sepolia.etherscan.io/address/0x39f17200AdbDE6A6E6b5c2dD67046ee8E4E130f4) |
 | Eligibility verifier | [`0x00fC754435e3cbb3344659cB644b2D4AA3da14C2`](https://sepolia.etherscan.io/address/0x00fC754435e3cbb3344659cB644b2D4AA3da14C2) |
-| Society implementation | [`0xdD04523428066DDfedF7256F994f4926274C9408`](https://sepolia.etherscan.io/address/0xdD04523428066DDfedF7256F994f4926274C9408) |
-| Assembly implementation | [`0x52c0E2e38b9c5477fEa4a0F545195EBba0Af72d0`](https://sepolia.etherscan.io/address/0x52c0E2e38b9c5477fEa4a0F545195EBba0Af72d0) |
+| Society implementation | [`0x454BBD3513fadA73749a9f2B1017F8C7dF403DBe`](https://sepolia.etherscan.io/address/0x454BBD3513fadA73749a9f2B1017F8C7dF403DBe) |
+| Assembly implementation | [`0xdfe3FB7A7160AD5799B1D708641f67D9c055C876`](https://sepolia.etherscan.io/address/0xdfe3FB7A7160AD5799B1D708641f67D9c055C876) |
 | Society ProxyAdmin | [`0x564C2cA10ddC55463A4D0A0F36347088C1d95D8B`](https://sepolia.etherscan.io/address/0x564C2cA10ddC55463A4D0A0F36347088C1d95D8B) |
 | Assembly ProxyAdmin | [`0xE9bc0027CEFeCa597bb3cf7866C9955791DB0dfF`](https://sepolia.etherscan.io/address/0xE9bc0027CEFeCa597bb3cf7866C9955791DB0dfF) |
 
