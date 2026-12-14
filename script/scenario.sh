@@ -58,7 +58,7 @@ voice() {
   [ "$4" = for ] && stance=0 || stance=1
   send "$1" "$ASSEMBLY" "submitLetters(bytes32,(bytes,bytes32,uint8)[])" "$2" "[($env,$prog,$stance)]"
 }
-state() { call "$ASSEMBLY" "decision(bytes32)((uint8,uint8,uint48,uint32,uint32,uint32,bytes))" "$1" | python3 -c "
+state() { call "$ASSEMBLY" "decision(bytes32)((uint8,uint8,uint48,uint32,uint32,uint32,uint48,bytes))" "$1" | python3 -c "
 import sys,re; f=sys.stdin.read().strip('()\n').split(', ')
 print('   decision state:', ['None','Open','Passed','Vetoed','Executed'][int(f[1])], '| committee for', f[3], '| members for', f[4], '| vetoes', f[5])"; }
 wait_window() { # wait out the veto window
@@ -94,7 +94,7 @@ new_request() {
 STAGES="fund admit rebalance cover dispute veto"
 FROM=${FROM:-fund}
 stage() { [[ " ${STAGES#*"$FROM"} $FROM " == *" $1 "* ]]; }
-request_state() { call "$SOCIETY" "getRequest(uint256)((address,uint8,uint48,address,uint48,uint48,address,uint128,uint128,uint128,uint128,bytes32,bytes32,address[],uint128[]))" "$1" | python3 -c "
+request_state() { call "$SOCIETY" "getRequest(uint256)((address,uint8,uint48,address,uint48,uint48,address,uint128,uint128,uint128,uint128,bytes32,bytes32,address[],uint128[],uint128))" "$1" | python3 -c "
 import sys; f=sys.stdin.read().strip('()\n').split(', ')
 print('   request $1:', ['None','Open','Taken','Receipted','Confirmed','Repaid','Seized','Settled','Cancelled'][int(f[1])])"; }
 summary() {
@@ -159,7 +159,7 @@ say "Disputed payment: Bob asks for 100, Carol pays, Bob stays silent. Letters s
 new_request "$BOB_KEY" 100000000 "[]" "bob's request letter"; R2=$R
 send "$CAROL_KEY" "$SOCIETY" "claim(uint256)" "$R2"
 send "$CAROL_KEY" "$SOCIETY" "submitReceipt(uint256,bytes32)" "$R2" "$(cast keccak "carol's receipt letter")"
-D2=$(propose 0 "$(cast abi-encode "f(uint256)" "$R2")")
+D2=$(propose 0 "$(cast abi-encode "f(uint256,bytes32)" "$R2" "$(cast keccak "carol's receipt letter")")")
 voice "$CAROL_KEY" "$D2" "$ALICE_KEY" for; state "$D2"
 voice "$CAROL_KEY" "$D2" "$CAROL_KEY" for; state "$D2"
 request_state "$R2"
@@ -171,13 +171,13 @@ say "Veto: Alice asks for 50, Bob pays. Alice moves to reject his receipt; Bob a
 new_request "$ALICE_KEY" 50000000 "[]" "alice's second request letter"; R3=$R
 send "$BOB_KEY" "$SOCIETY" "claim(uint256)" "$R3"
 send "$BOB_KEY" "$SOCIETY" "submitReceipt(uint256,bytes32)" "$R3" "$(cast keccak "bob's second receipt letter")"
-D3=$(propose 1 "$(cast abi-encode "f(uint256)" "$R3")")
+D3=$(propose 1 "$(cast abi-encode "f(uint256,bytes32)" "$R3" "$(cast keccak "bob's second receipt letter")")")
 voice "$ALICE_KEY" "$D3" "$ALICE_KEY" for; state "$D3"
 voice "$ALICE_KEY" "$D3" "$BOB_KEY" veto; state "$D3"
 voice "$ALICE_KEY" "$D3" "$CAROL_KEY" veto; state "$D3"
 request_state "$R3"
 say "The members then confirm the payment by majority letters; Alice repays"
-D4=$(propose 0 "$(cast abi-encode "f(uint256)" "$R3")")
+D4=$(propose 0 "$(cast abi-encode "f(uint256,bytes32)" "$R3" "$(cast keccak "bob's second receipt letter")")")
 voice "$CAROL_KEY" "$D4" "$BOB_KEY" for
 voice "$CAROL_KEY" "$D4" "$CAROL_KEY" for; state "$D4"
 send "$ALICE_KEY" "$SOCIETY" "repay(uint256)" "$R3"
